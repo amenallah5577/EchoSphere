@@ -302,6 +302,28 @@ header {
     gap: 0.375rem;
 }
 
+.atlas-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    min-height: 32px;
+    padding: 0 0.7rem;
+    border-radius: 7px;
+    border: 1px solid var(--border);
+    background: var(--bg-panel);
+    color: var(--text-muted);
+    text-decoration: none;
+    font-size: 0.78rem;
+    font-weight: 700;
+    transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.atlas-link:hover {
+    background: var(--bg-panel-hover);
+    border-color: var(--border-hover);
+    color: var(--text-main);
+}
+
 /* ---------- Icon Buttons ---------- */
 .icon-btn {
     background: transparent;
@@ -468,6 +490,94 @@ header {
     display: flex;
     gap: 0.5rem;
     flex-wrap: wrap;
+}
+
+.source-panel {
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    overflow: hidden;
+    margin: 0 0 1rem;
+    background: var(--bg-app);
+}
+
+.source-panel-header {
+    display: flex;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.625rem 0.75rem;
+    border-bottom: 1px solid var(--border);
+    color: var(--text-subtle);
+    font-size: 0.72rem;
+    font-weight: 600;
+    text-transform: uppercase;
+}
+
+.source-list {
+    display: grid;
+    grid-template-columns: 1fr;
+}
+
+.source-link {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.625rem;
+    padding: 0.625rem 0.75rem;
+    color: inherit;
+    text-decoration: none;
+    border-bottom: 1px solid var(--border);
+    transition: background 0.15s ease;
+    min-width: 0;
+}
+
+.source-link:last-child { border-bottom: none; }
+.source-link:hover { background: var(--bg-panel-hover); }
+
+.source-rank {
+    width: 22px;
+    height: 22px;
+    border-radius: 6px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--accent-muted);
+    color: var(--accent);
+    font-size: 0.7rem;
+    font-weight: 700;
+    flex-shrink: 0;
+}
+
+.source-main {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.source-title {
+    color: var(--text-main);
+    font-size: 0.8rem;
+    font-weight: 600;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.source-host {
+    color: var(--text-subtle);
+    font-size: 0.72rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.card-error {
+    border-color: rgba(239, 68, 68, 0.45);
+}
+
+.card-error .card-icon {
+    color: #ef4444;
+    border-color: rgba(239, 68, 68, 0.45);
+    background: rgba(239, 68, 68, 0.08);
 }
 
 /* ---------- Loading Card ---------- */

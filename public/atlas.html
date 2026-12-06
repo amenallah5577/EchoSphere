@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light dark">
+    <title>Atlas · EchoSphere</title>
+    <link rel="stylesheet" href="/atlas.css">
+    <script defer src="/atlas.js"></script>
+</head>
+<body>
+    <a class="skip" href="#message">Skip to message</a>
+    <aside class="library" id="library" aria-label="Conversation history">
+        <div class="brand">
+            <span class="mark" aria-hidden="true">✳</span>
+            <div><strong>Atlas</strong><span>BY ECHOSPHERE</span></div>
+            <button class="icon desktop-close" id="hide-library" type="button" aria-label="Hide conversation history">‹</button>
+            <button class="icon mobile-close" id="close-library" type="button" aria-label="Close conversation history">×</button>
+        </div>
+        <button id="new-chat" class="new-chat" type="button"><span aria-hidden="true">＋</span> New chat</button>
+        <label class="history-search"><span aria-hidden="true">⌕</span><input id="history-search" type="search" aria-label="Search conversation history" placeholder="Search chats"></label>
+        <h2 class="small-heading">YOUR CHATS</h2>
+        <div id="history" class="history"></div>
+        <div class="library-footer">
+            <div class="status-label"><span></span> Free workspace</div>
+            <a href="/">Back to EchoSphere <span aria-hidden="true">↗</span></a>
+        </div>
+    </aside>
+    <button class="backdrop" id="backdrop" type="button" aria-label="Close conversation history" hidden></button>
+    <main>
+        <header class="topbar">
+            <div class="top-left">
+                <button class="icon menu" id="open-library" type="button" aria-label="Show conversation history" aria-controls="library" aria-expanded="true">
+                    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M9 5v14"/></svg>
+                </button>
+                <span id="chat-title">New chat</span>
+            </div>
+            <div class="top-actions">
+                <span id="identity">Guest</span>
+                <button class="quiet" id="signin" type="button" hidden>Sign in</button>
+                <span id="account"></span>
+                <button class="icon" id="theme" type="button" aria-label="Switch color theme"><span aria-hidden="true">◐</span></button>
+                <button class="icon" id="chat-actions" type="button" aria-label="Conversation actions" hidden>···</button>
+            </div>
+        </header>
+        <div class="viewport" id="viewport">
+            <div class="content">
+                <section class="welcome" id="welcome" aria-labelledby="welcome-title">
+                    <div class="welcome-mark" aria-hidden="true">✳</div>
+                    <p class="eyebrow">YOUR AI WORKSPACE</p>
+                    <h1 id="welcome-title">What’s on your mind?</h1>
+                    <p>Ask a question, work through an idea, or find something worth a closer look.</p>
+                    <div class="examples" aria-label="Example prompts">
+                        <button type="button" data-example="Explain a topic"><span aria-hidden="true">✦</span><strong>Explain a topic</strong><small>Make a tricky idea easier to understand</small></button>
+                        <button type="button" data-example="jobs"><span aria-hidden="true">▣</span><strong>Explore jobs</strong><small>Find opportunities that fit your goals</small></button>
+                        <button type="button" data-example="marketplace"><span aria-hidden="true">◇</span><strong>Compare products</strong><small>Research prices, specs, and trade-offs</small></button>
+                    </div>
+                </section>
+                <section id="transcript" aria-label="Conversation" hidden></section>
+            </div>
+        </div>
+        <div class="composer-area">
+            <form id="composer" class="composer">
+                <div id="draft-chips" class="draft-chips" hidden></div>
+                <textarea id="message" aria-label="Message Atlas" placeholder="Message Atlas…" rows="2" maxlength="2500"></textarea>
+                <div class="composer-tools">
+                    <div class="shortcuts">
+                        <button type="button" id="attach" class="tool"><span aria-hidden="true">⌑</span> Attach PDF</button>
+                        <button type="button" class="tool" data-mode="jobs" aria-pressed="false"><span aria-hidden="true">▣</span> Jobs</button>
+                        <button type="button" class="tool" data-mode="marketplace" aria-pressed="false"><span aria-hidden="true">◇</span> Marketplace</button>
+                        <label class="depth" title="Research depth"><span class="sr-only">Research depth</span><select id="depth"><option value="quick">Quick</option><option value="detailed">Detailed</option></select></label>
+                    </div>
+                    <button id="send" class="send" type="submit" aria-label="Send message">↑</button>
+                    <button id="stop" class="send" type="button" aria-label="Stop reply" hidden>■</button>
+                </div>
+                <input id="file" type="file" accept=".pdf,application/pdf" hidden>
+            </form>
+            <div id="feedback" class="feedback" role="status" aria-live="polite"></div>
+            <p class="composer-note">Atlas can make mistakes. Check sources for important decisions.</p>
+        </div>
+    </main>
+    <dialog id="filters-dialog" class="sheet">
+        <form id="filters-form">
+            <div class="dialog-heading"><h2 id="filters-title">Search filters</h2><button class="icon" type="button" data-close aria-label="Close filters">×</button></div>
+            <p class="dialog-note">Add the details that matter to you.</p>
+            <div id="filter-fields" class="filter-fields"></div>
+            <div class="dialog-actions"><button class="quiet" type="button" data-close>Cancel</button><button class="primary" type="submit">Apply filters</button></div>
+        </form>
+    </dialog>
+    <dialog id="evidence-dialog" class="sheet drawer">
+        <div class="dialog-heading"><h2>Source evidence</h2><button class="icon" type="button" data-close aria-label="Close evidence">×</button></div>
+        <div id="evidence-content"></div>
+    </dialog>
+    <dialog id="comparison-dialog" class="sheet comparison">
+        <div class="dialog-heading"><h2>Compare results</h2><button class="icon" type="button" data-close aria-label="Close comparison">×</button></div>
+        <div id="comparison-content"></div>
+    </dialog>
+    <dialog id="actions-dialog" class="sheet">
+        <div class="dialog-heading"><h2>Conversation actions</h2><button class="icon" type="button" data-close aria-label="Close actions">×</button></div>
+        <div class="action-list">
+            <button class="quiet" type="button" id="export">Download Markdown</button>
+            <button class="quiet" type="button" id="print">Print or save as PDF</button>
+            <button class="quiet danger" type="button" id="delete">Delete chat</button>
+        </div>
+    </dialog>
+    <dialog id="account-dialog" class="sheet">
+        <div class="dialog-heading"><h2>Sign in to Atlas</h2><button class="icon" type="button" data-close aria-label="Close sign in">×</button></div>
+        <div id="account-mount"></div>
+    </dialog>
+</body>
+</html>

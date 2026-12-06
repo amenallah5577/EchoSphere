@@ -22,6 +22,7 @@
                 <th>Time</th>
                 <th>User Prompt</th>
                 <th>AI Response Title</th>
+                <th>Sources</th>
                 <th>Link Found</th>
             </tr>
         </thead>
@@ -48,7 +49,7 @@
 
         async function loadHistory() {
             const tbody = document.getElementById('historyTable');
-            tbody.innerHTML = '<tr><td colspan="4" style="color: #a1a1aa;">Loading history...</td></tr>';
+                    tbody.innerHTML = '<tr><td colspan="5" style="color: #a1a1aa;">Loading history...</td></tr>';
 
             try {
                 const res = await fetch('/api/admin/history', { credentials: 'same-origin' });
@@ -58,7 +59,7 @@
                 tbody.innerHTML = '';
 
                 if (!data.length) {
-                    tbody.innerHTML = '<tr><td colspan="4" style="color: #a1a1aa;">No history yet.</td></tr>';
+                    tbody.innerHTML = '<tr><td colspan="5" style="color: #a1a1aa;">No history yet.</td></tr>';
                     return;
                 }
 
@@ -69,13 +70,14 @@
                         <td style="color: #a1a1aa; font-size: 0.9rem;">${escapeHtml(date)}</td>
                         <td style="font-weight: 600;">"${escapeHtml(entry.prompt)}"</td>
                         <td>${escapeHtml(entry.title)}</td>
+                        <td>${escapeHtml(String(entry.sourceCount || 0))}</td>
                         <td><a href="${safeUrl(entry.url)}" target="_blank" rel="noopener noreferrer">View Link</a></td>
                     `;
                     tbody.appendChild(row);
                 });
             } catch (err) {
                 console.error('Failed to load admin history:', err);
-                tbody.innerHTML = '<tr><td colspan="4" style="color: #ef4444;">Could not load history.</td></tr>';
+                tbody.innerHTML = '<tr><td colspan="5" style="color: #ef4444;">Could not load history.</td></tr>';
             }
         }
         loadHistory();

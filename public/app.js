@@ -195,10 +195,10 @@ async function handleTask() {
     if (statusEl && statusText) {
         statusEl.classList.add('active');
         const phases = [
-            'Querying external data sources…',
-            'Deep-scraping top results…',
-            'Reasoning through the data…',
-            'Formatting protocol response…'
+            'Searching live web sources…',
+            'Extracting full source context…',
+            'Cross-checking source evidence…',
+            'Drafting the research brief…'
         ];
         let phaseIndex = 0;
         statusText.textContent = phases[0];
@@ -219,6 +219,7 @@ async function handleTask() {
                 body: formData
             });
             const data = await response.json();
+            if (!response.ok) throw new Error(data.error || 'Agent request failed');
             clearInterval(phaseInterval);
             statusEl.classList.remove('active');
             loadingCard.remove();
@@ -230,9 +231,9 @@ async function handleTask() {
         } catch (err) {
             clearInterval(phaseInterval);
             console.error('Agent request failed:', err);
-            statusText.textContent = 'Unable to process request. Please try again.';
+            statusEl.classList.remove('active');
             loadingCard.remove();
-            setTimeout(() => statusEl.classList.remove('active'), 3000);
+            renderErrorCard(err.message || 'Unable to process request. Please try again.');
         }
     } else {
         // Fallback if status elements not present
@@ -248,6 +249,7 @@ async function handleTask() {
                 body: formData
             });
             const data = await response.json();
+            if (!response.ok) throw new Error(data.error || 'Agent request failed');
             loadingCard.remove();
             if (!data.error) {
                 updateSessionHistory(task, data);
@@ -256,14 +258,21 @@ async function handleTask() {
         } catch (err) {
             console.error('Agent request failed:', err);
             loadingCard.remove();
+            renderErrorCard(err.message || 'Unable to process request. Please try again.');
         }
     }
 }
 
 function renderCard(data) {
+    if (data && data.error) {
+        renderErrorCard(data.error);
+        return;
+    }
+
     const feed = document.getElementById('feed');
     const metrics = Array.isArray(data.metrics) ? data.metrics : [];
     const metricsHtml = metrics.map(m => `<span class="metric-badge">${escapeHtml(m)}</span>`).join('');
+    const sourcesHtml = renderSources(data.sources, data.researchMeta);
 
     const card = document.createElement('div');
     card.className = 'card';
@@ -276,6 +285,7 @@ function renderCard(data) {
             <h3>${escapeHtml(data.title || '')}</h3>
             <p>${formattedDesc}</p>
             <div class="metrics-row">${metricsHtml}</div>
+            ${sourcesHtml}
             <div class="action-buttons">
                 <button class="btn js-primary-action">${escapeHtml(data.primaryAction || 'Open')}</button>
                 <button class="btn btn-outline js-download-action">Download Report</button>
@@ -302,6 +312,63 @@ function renderCard(data) {
 
     feed.appendChild(card);
     feed.scrollTop = feed.scrollHeight;
+}
+
+function renderSources(sources, meta) {
+    const safeSources = Array.isArray(sources) ? sources.filter(source => sanitizeUrl(source.url) !== '#').slice(0, 6) : [];
+    if (!safeSources.length) return '';
+
+    const metaItems = [];
+    if (meta && meta.resultCount) metaItems.push(`${meta.resultCount} results`);
+    if (meta && meta.enrichedCount) metaItems.push(`${meta.enrichedCount} deep extracts`);
+    if (meta && meta.searchDepth) metaItems.push(`${escapeHtml(meta.searchDepth)} search`);
+
+    const sourceLinks = safeSources.map(source => {
+        const label = source.host || source.title || 'source';
+        const score = typeof source.score === 'number' ? ` · ${(source.score * 100).toFixed(0)}%` : '';
+        const method = source.contentSource ? ` · ${formatContentSource(source.contentSource)}` : '';
+        return `
+            <a class="source-link" href="${sanitizeUrl(source.url)}" target="_blank" rel="noopener noreferrer">
+                <span class="source-rank">${escapeHtml(String(source.rank || ''))}</span>
+                <span class="source-main">
+                    <span class="source-title">${escapeHtml(source.title || label)}</span>
+                    <span class="source-host">${escapeHtml(label)}${escapeHtml(score + method)}</span>
+                </span>
+            </a>`;
+    }).join('');
+
+    return `
+        <div class="source-panel">
+            <div class="source-panel-header">
+                <span>Sources</span>
+                <span>${escapeHtml(metaItems.join(' · '))}</span>
+            </div>
+            <div class="source-list">${sourceLinks}</div>
+        </div>`;
+}
+
+function renderErrorCard(message) {
+    const feed = document.getElementById('feed');
+    const card = document.createElement('div');
+    card.className = 'card card-error';
+    card.innerHTML = `
+        <div class="card-icon">!</div>
+        <div class="card-content">
+            <h3>Research request failed</h3>
+            <p>${escapeHtml(message || 'Unable to process request. Please try again.')}</p>
+        </div>`;
+    feed.appendChild(card);
+    feed.scrollTop = feed.scrollHeight;
+}
+
+function formatContentSource(source) {
+    const labels = {
+        'tavily-search-raw': 'raw',
+        'tavily-extract': 'extract',
+        'fallback-scrape': 'scrape',
+        'tavily-search-snippet': 'snippet'
+    };
+    return labels[source] || source;
 }
 
 // ---- Utility ----
