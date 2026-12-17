@@ -5,73 +5,125 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="color-scheme" content="light dark">
     <title>Atlas · EchoSphere</title>
+    <script>
+        // Apply the saved theme before first paint so the page never flashes the wrong colors.
+        (function () {
+            try {
+                var saved = localStorage.getItem('echosphere-theme') || localStorage.getItem('atlas-theme');
+                document.documentElement.dataset.theme = saved || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+            } catch (error) { /* Storage can be unavailable in private modes. */ }
+        })();
+    </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="/atlas.css">
     <script defer src="/atlas.js"></script>
 </head>
 <body>
+    <svg class="sprite" aria-hidden="true" focusable="false">
+        <symbol id="i-logo" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3c2.6 2.5 3.9 5.5 3.9 9s-1.3 6.5-3.9 9c-2.6-2.5-3.9-5.5-3.9-9s1.3-6.5 3.9-9z"/></symbol>
+        <symbol id="i-panel" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M9 4v16"/></symbol>
+        <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+        <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
+        <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+        <symbol id="i-chevron-left" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
+        <symbol id="i-arrow-left" viewBox="0 0 24 24"><path d="M19 12H5M12 19l-7-7 7-7"/></symbol>
+        <symbol id="i-arrow-up" viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></symbol>
+        <symbol id="i-arrow-down" viewBox="0 0 24 24"><path d="M12 5v14M19 12l-7 7-7-7"/></symbol>
+        <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6.5" y="6.5" width="11" height="11" rx="2" fill="currentColor" stroke="none"/></symbol>
+        <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+        <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20.5 14.1A8.5 8.5 0 1 1 9.9 3.5a6.6 6.6 0 0 0 10.6 10.6z"/></symbol>
+        <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.2" fill="currentColor"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/><circle cx="19" cy="12" r="1.2" fill="currentColor"/></symbol>
+        <symbol id="i-paperclip" viewBox="0 0 24 24"><path d="m21 11.5-8.6 8.6a5.5 5.5 0 0 1-7.8-7.8l8.6-8.6a3.7 3.7 0 0 1 5.2 5.2l-8.6 8.6a1.8 1.8 0 0 1-2.6-2.6l7.9-7.9"/></symbol>
+        <symbol id="i-briefcase" viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5.5A1.5 1.5 0 0 1 9.5 4h5A1.5 1.5 0 0 1 16 5.5V7M3 12.5h18"/></symbol>
+        <symbol id="i-bag" viewBox="0 0 24 24"><path d="M5 8h14l-1.2 11.1a1 1 0 0 1-1 .9H7.2a1 1 0 0 1-1-.9z"/><path d="M9 10V7a3 3 0 0 1 6 0v3"/></symbol>
+        <symbol id="i-bulb" viewBox="0 0 24 24"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.6 10.8c.7.5 1.1 1.3 1.1 2.2h5c0-.9.4-1.7 1.1-2.2A6 6 0 0 0 12 3z"/></symbol>
+        <symbol id="i-chat" viewBox="0 0 24 24"><path d="M20 15a2 2 0 0 1-2 2H8l-4 4V6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2z"/></symbol>
+        <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h8"/></symbol>
+        <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+        <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.7-4.3L3 9M4 13a8 8 0 0 0 14.7 4.3L21 15"/><path d="M3 4v5h5M21 20v-5h-5"/></symbol>
+        <symbol id="i-pencil" viewBox="0 0 24 24"><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4z"/></symbol>
+        <symbol id="i-external" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></symbol>
+        <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></symbol>
+        <symbol id="i-printer" viewBox="0 0 24 24"><path d="M7 9V4h10v5"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M7 14h10v6H7z"/></symbol>
+        <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-12M9 7V4h6v3"/></symbol>
+        <symbol id="i-alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5M12 16.2v.3"/></symbol>
+        <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></symbol>
+        <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></symbol>
+    </svg>
+
     <a class="skip" href="#message">Skip to message</a>
     <aside class="library" id="library" aria-label="Conversation history">
         <div class="brand">
-            <span class="mark" aria-hidden="true">✳</span>
-            <div><strong>Atlas</strong><span>BY ECHOSPHERE</span></div>
-            <button class="icon desktop-close" id="hide-library" type="button" aria-label="Hide conversation history">‹</button>
-            <button class="icon mobile-close" id="close-library" type="button" aria-label="Close conversation history">×</button>
+            <a class="brand-link" href="/" title="Back to the EchoSphere home page">
+                <span class="mark" aria-hidden="true"><svg class="i"><use href="#i-logo"/></svg></span>
+                <span class="brand-name">Atlas</span>
+            </a>
+            <button class="icon desktop-close" id="hide-library" type="button" aria-label="Hide conversation history" title="Hide sidebar"><svg class="i"><use href="#i-chevron-left"/></svg></button>
+            <button class="icon mobile-close" id="close-library" type="button" aria-label="Close conversation history"><svg class="i"><use href="#i-x"/></svg></button>
         </div>
-        <button id="new-chat" class="new-chat" type="button"><span aria-hidden="true">＋</span> New chat</button>
-        <label class="history-search"><span aria-hidden="true">⌕</span><input id="history-search" type="search" aria-label="Search conversation history" placeholder="Search chats"></label>
-        <h2 class="small-heading">YOUR CHATS</h2>
+        <button id="new-chat" class="new-chat" type="button"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg> New chat <kbd>Ctrl K</kbd></button>
+        <label class="history-search"><svg class="i" aria-hidden="true"><use href="#i-search"/></svg><input id="history-search" type="search" aria-label="Search conversation history" placeholder="Search chats"></label>
+        <h2 class="small-heading">Recent</h2>
         <div id="history" class="history"></div>
         <div class="library-footer">
-            <div class="status-label"><span></span> Free workspace</div>
-            <a href="/">Back to EchoSphere <span aria-hidden="true">↗</span></a>
+            <a href="/" class="footer-link"><svg class="i" aria-hidden="true"><use href="#i-arrow-left"/></svg> EchoSphere home</a>
         </div>
     </aside>
     <button class="backdrop" id="backdrop" type="button" aria-label="Close conversation history" hidden></button>
     <main>
         <header class="topbar">
             <div class="top-left">
-                <button class="icon menu" id="open-library" type="button" aria-label="Show conversation history" aria-controls="library" aria-expanded="true">
-                    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M9 5v14"/></svg>
+                <button class="icon menu" id="open-library" type="button" aria-label="Show conversation history" aria-controls="library" aria-expanded="true" title="Toggle sidebar">
+                    <svg class="i" aria-hidden="true"><use href="#i-panel"/></svg>
                 </button>
+                <a class="brand-link top-brand" href="/" title="Back to the EchoSphere home page">
+                    <span class="mark small" aria-hidden="true"><svg class="i"><use href="#i-logo"/></svg></span>
+                    <span class="brand-name">Atlas</span>
+                </a>
                 <span id="chat-title">New chat</span>
             </div>
             <div class="top-actions">
-                <span id="identity">Guest</span>
+                <span id="identity" hidden></span>
                 <button class="quiet" id="signin" type="button" hidden>Sign in</button>
                 <span id="account"></span>
-                <button class="icon" id="theme" type="button" aria-label="Switch color theme"><span aria-hidden="true">◐</span></button>
-                <button class="icon" id="chat-actions" type="button" aria-label="Conversation actions" hidden>···</button>
+                <button class="icon theme-toggle" id="theme" type="button" aria-label="Switch color theme" title="Switch theme">
+                    <svg class="i sun" aria-hidden="true"><use href="#i-sun"/></svg>
+                    <svg class="i moon" aria-hidden="true"><use href="#i-moon"/></svg>
+                </button>
+                <button class="icon" id="chat-actions" type="button" aria-label="Conversation actions" title="More" hidden><svg class="i" aria-hidden="true"><use href="#i-more"/></svg></button>
             </div>
         </header>
         <div class="viewport" id="viewport">
             <div class="content">
                 <section class="welcome" id="welcome" aria-labelledby="welcome-title">
-                    <div class="welcome-mark" aria-hidden="true">✳</div>
-                    <p class="eyebrow">YOUR AI WORKSPACE</p>
-                    <h1 id="welcome-title">What’s on your mind?</h1>
-                    <p>Ask a question, work through an idea, or find something worth a closer look.</p>
+                    <div class="welcome-mark" aria-hidden="true"><svg class="i"><use href="#i-logo"/></svg></div>
+                    <h1 id="welcome-title">What can I help with?</h1>
+                    <p>Ask anything, explore an idea, or research the web with cited sources.</p>
                     <div class="examples" aria-label="Example prompts">
-                        <button type="button" data-example="Explain a topic"><span aria-hidden="true">✦</span><strong>Explain a topic</strong><small>Make a tricky idea easier to understand</small></button>
-                        <button type="button" data-example="jobs"><span aria-hidden="true">▣</span><strong>Explore jobs</strong><small>Find opportunities that fit your goals</small></button>
-                        <button type="button" data-example="marketplace"><span aria-hidden="true">◇</span><strong>Compare products</strong><small>Research prices, specs, and trade-offs</small></button>
+                        <button type="button" data-example="Explain a topic"><span class="ex-icon" aria-hidden="true"><svg class="i"><use href="#i-bulb"/></svg></span><strong>Explain a topic</strong><small>Make a tricky idea easy to understand</small></button>
+                        <button type="button" data-example="jobs"><span class="ex-icon" aria-hidden="true"><svg class="i"><use href="#i-briefcase"/></svg></span><strong>Explore jobs</strong><small>Find openings that fit your goals</small></button>
+                        <button type="button" data-example="marketplace"><span class="ex-icon" aria-hidden="true"><svg class="i"><use href="#i-bag"/></svg></span><strong>Compare products</strong><small>Prices, specs and trade-offs</small></button>
                     </div>
                 </section>
-                <section id="transcript" aria-label="Conversation" hidden></section>
+                <section id="transcript" aria-label="Conversation" aria-live="polite" hidden></section>
             </div>
         </div>
         <div class="composer-area">
+            <button class="jump" id="jump" type="button" aria-label="Scroll to the latest message" title="Jump to latest" hidden><svg class="i" aria-hidden="true"><use href="#i-arrow-down"/></svg></button>
             <form id="composer" class="composer">
                 <div id="draft-chips" class="draft-chips" hidden></div>
-                <textarea id="message" aria-label="Message Atlas" placeholder="Message Atlas…" rows="2" maxlength="2500"></textarea>
+                <textarea id="message" aria-label="Message Atlas" placeholder="Message Atlas…" rows="1" maxlength="2500"></textarea>
                 <div class="composer-tools">
                     <div class="shortcuts">
-                        <button type="button" id="attach" class="tool"><span aria-hidden="true">⌑</span> Attach PDF</button>
-                        <button type="button" class="tool" data-mode="jobs" aria-pressed="false"><span aria-hidden="true">▣</span> Jobs</button>
-                        <button type="button" class="tool" data-mode="marketplace" aria-pressed="false"><span aria-hidden="true">◇</span> Marketplace</button>
-                        <label class="depth" title="Research depth"><span class="sr-only">Research depth</span><select id="depth"><option value="quick">Quick</option><option value="detailed">Detailed</option></select></label>
+                        <button type="button" id="attach" class="tool" title="Attach a PDF (up to 5 MB)"><svg class="i" aria-hidden="true"><use href="#i-paperclip"/></svg><span>PDF</span></button>
+                        <button type="button" class="tool" data-mode="jobs" aria-pressed="false" title="Search job listings"><svg class="i" aria-hidden="true"><use href="#i-briefcase"/></svg><span>Jobs</span></button>
+                        <button type="button" class="tool" data-mode="marketplace" aria-pressed="false" title="Search products"><svg class="i" aria-hidden="true"><use href="#i-bag"/></svg><span>Products</span></button>
+                        <label class="depth" title="Research depth"><span class="sr-only">Research depth</span><select id="depth"><option value="quick">Quick</option><option value="detailed">In-depth</option></select></label>
                     </div>
-                    <button id="send" class="send" type="submit" aria-label="Send message">↑</button>
-                    <button id="stop" class="send" type="button" aria-label="Stop reply" hidden>■</button>
+                    <button id="send" class="send" type="submit" aria-label="Send message" title="Send"><svg class="i" aria-hidden="true"><use href="#i-arrow-up"/></svg></button>
+                    <button id="stop" class="send" type="button" aria-label="Stop reply" title="Stop" hidden><svg class="i" aria-hidden="true"><use href="#i-stop"/></svg></button>
                 </div>
                 <input id="file" type="file" accept=".pdf,application/pdf" hidden>
             </form>
@@ -81,30 +133,30 @@
     </main>
     <dialog id="filters-dialog" class="sheet">
         <form id="filters-form">
-            <div class="dialog-heading"><h2 id="filters-title">Search filters</h2><button class="icon" type="button" data-close aria-label="Close filters">×</button></div>
+            <div class="dialog-heading"><h2 id="filters-title">Search filters</h2><button class="icon" type="button" data-close aria-label="Close filters"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button></div>
             <p class="dialog-note">Add the details that matter to you.</p>
             <div id="filter-fields" class="filter-fields"></div>
             <div class="dialog-actions"><button class="quiet" type="button" data-close>Cancel</button><button class="primary" type="submit">Apply filters</button></div>
         </form>
     </dialog>
     <dialog id="evidence-dialog" class="sheet drawer">
-        <div class="dialog-heading"><h2>Source evidence</h2><button class="icon" type="button" data-close aria-label="Close evidence">×</button></div>
+        <div class="dialog-heading"><h2>Source evidence</h2><button class="icon" type="button" data-close aria-label="Close evidence"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button></div>
         <div id="evidence-content"></div>
     </dialog>
     <dialog id="comparison-dialog" class="sheet comparison">
-        <div class="dialog-heading"><h2>Compare results</h2><button class="icon" type="button" data-close aria-label="Close comparison">×</button></div>
+        <div class="dialog-heading"><h2>Compare results</h2><button class="icon" type="button" data-close aria-label="Close comparison"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button></div>
         <div id="comparison-content"></div>
     </dialog>
     <dialog id="actions-dialog" class="sheet">
-        <div class="dialog-heading"><h2>Conversation actions</h2><button class="icon" type="button" data-close aria-label="Close actions">×</button></div>
+        <div class="dialog-heading"><h2>Conversation</h2><button class="icon" type="button" data-close aria-label="Close actions"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button></div>
         <div class="action-list">
-            <button class="quiet" type="button" id="export">Download Markdown</button>
-            <button class="quiet" type="button" id="print">Print or save as PDF</button>
-            <button class="quiet danger" type="button" id="delete">Delete chat</button>
+            <button class="quiet" type="button" id="export"><svg class="i" aria-hidden="true"><use href="#i-download"/></svg> Download as Markdown</button>
+            <button class="quiet" type="button" id="print"><svg class="i" aria-hidden="true"><use href="#i-printer"/></svg> Print or save as PDF</button>
+            <button class="quiet danger" type="button" id="delete"><svg class="i" aria-hidden="true"><use href="#i-trash"/></svg> Delete chat</button>
         </div>
     </dialog>
     <dialog id="account-dialog" class="sheet">
-        <div class="dialog-heading"><h2>Sign in to Atlas</h2><button class="icon" type="button" data-close aria-label="Close sign in">×</button></div>
+        <div class="dialog-heading"><h2>Sign in to Atlas</h2><button class="icon" type="button" data-close aria-label="Close sign in"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button></div>
         <div id="account-mount"></div>
     </dialog>
 </body>

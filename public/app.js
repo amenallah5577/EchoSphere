@@ -73,7 +73,7 @@ function renderHistory(items) {
         const el = document.createElement('div');
         el.className = 'history-item';
         el.innerHTML = `
-            <div class="history-item-icon">⚡</div>
+            <div class="history-item-icon"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 15a2 2 0 0 1-2 2H8l-4 4V6a2 2 0 0 1 2-2h12a2 2 0 0 1 2-2z"/></svg></div>
             <div class="history-item-content">
                 <div class="history-item-title">${escapeHtml(item.title || item.prompt)}</div>
                 <div class="history-item-date">${escapeHtml(date)}</div>
@@ -94,14 +94,24 @@ function filterHistory() {
 
 // ---- Theme ----
 
+function applyTheme(theme) {
+    document.documentElement.setAttribute('data-theme', theme);
+    document.querySelector('.moon-icon').classList.toggle('display-none', theme === 'light');
+    document.querySelector('.sun-icon').classList.toggle('display-none', theme !== 'light');
+}
+
+// Crossfades between themes; falls back to colour transitions where View Transitions are unavailable.
 function toggleTheme() {
     const html = document.documentElement;
-    const isDark = html.getAttribute('data-theme') === 'dark';
-    const newTheme = isDark ? 'light' : 'dark';
-    html.setAttribute('data-theme', newTheme);
-    document.querySelector('.moon-icon').classList.toggle('display-none', !isDark);
-    document.querySelector('.sun-icon').classList.toggle('display-none', isDark);
-    localStorage.setItem('echosphere-theme', newTheme);
+    const newTheme = html.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) applyTheme(newTheme);
+    else if (document.startViewTransition) document.startViewTransition(() => applyTheme(newTheme));
+    else {
+        html.classList.add('theme-fade');
+        applyTheme(newTheme);
+        setTimeout(() => html.classList.remove('theme-fade'), 320);
+    }
+    try { localStorage.setItem('echosphere-theme', newTheme); } catch (error) { /* ignored */ }
 }
 
 // ---- Input Helpers ----
@@ -176,37 +186,19 @@ async function handleTask() {
 
     const feed = document.getElementById('feed');
 
-    // Insert a loading card
+    // Echo the request right away, then a single quiet "Thinking" indicator while the agent works.
+    const prompt = document.createElement('div');
+    prompt.className = 'user-prompt';
+    prompt.textContent = task;
+    feed.appendChild(prompt);
     const loadingCard = document.createElement('div');
-    loadingCard.className = 'card-loading';
-    loadingCard.innerHTML = `
-        <div class="loading-icon-placeholder"></div>
-        <div class="loading-lines">
-            <div class="skeleton-line w-75"></div>
-            <div class="skeleton-line w-90"></div>
-            <div class="skeleton-line w-55"></div>
-        </div>`;
+    loadingCard.className = 'thinking-row';
+    loadingCard.setAttribute('role', 'status');
+    loadingCard.innerHTML = `<span class="thinking-mark">${GLOBE_ICON}</span><span class="thinking-text">Thinking</span>`;
     feed.appendChild(loadingCard);
     feed.scrollTop = feed.scrollHeight;
 
-    // Status text phases
-    const statusEl = document.getElementById('loadingStatus');
-    const statusText = document.getElementById('statusText');
-    if (statusEl && statusText) {
-        statusEl.classList.add('active');
-        const phases = [
-            'Searching live web sources…',
-            'Extracting full source context…',
-            'Cross-checking source evidence…',
-            'Drafting the research brief…'
-        ];
-        let phaseIndex = 0;
-        statusText.textContent = phases[0];
-        const phaseInterval = setInterval(() => {
-            phaseIndex++;
-            if (phaseIndex < phases.length) statusText.textContent = phases[phaseIndex];
-        }, 1500);
-
+    {
         try {
             const formData = new FormData();
             formData.append('task', task);
@@ -220,8 +212,6 @@ async function handleTask() {
             });
             const data = await response.json();
             if (!response.ok) throw new Error(data.error || 'Agent request failed');
-            clearInterval(phaseInterval);
-            statusEl.classList.remove('active');
             loadingCard.remove();
             if (!data.error) {
                 // Update conversational memory
@@ -229,36 +219,9 @@ async function handleTask() {
             }
             renderCard(data);
         } catch (err) {
-            clearInterval(phaseInterval);
-            console.error('Agent request failed:', err);
-            statusEl.classList.remove('active');
-            loadingCard.remove();
-            renderErrorCard(err.message || 'Unable to process request. Please try again.');
-        }
-    } else {
-        // Fallback if status elements not present
-        try {
-            const formData = new FormData();
-            formData.append('task', task);
-            formData.append('history', JSON.stringify(currentSessionHistory));
-            if (attachedPdfFile) {
-                formData.append('file', attachedPdfFile, attachedPdfFile.name);
-            }
-            const response = await fetch('/api/dispatch', {
-                method: 'POST',
-                body: formData
-            });
-            const data = await response.json();
-            if (!response.ok) throw new Error(data.error || 'Agent request failed');
-            loadingCard.remove();
-            if (!data.error) {
-                updateSessionHistory(task, data);
-            }
-            renderCard(data);
-        } catch (err) {
             console.error('Agent request failed:', err);
             loadingCard.remove();
-            renderErrorCard(err.message || 'Unable to process request. Please try again.');
+            renderErrorCard(err.message || 'Unable to process request. Please try again.', task);
         }
     }
 }
@@ -280,7 +243,7 @@ function renderCard(data) {
     const safeUrl = sanitizeUrl(data.realUrl);
     const formattedDesc = escapeHtml(data.desc || '').replace(/\n/g, '<br>');
     card.innerHTML = `
-        <div class="card-icon">${data.icon || '⚡'}</div>
+        <div class="card-icon">${cardIcon(data)}</div>
         <div class="card-content">
             <h3>${escapeHtml(data.title || '')}</h3>
             <p>${formattedDesc}</p>
@@ -347,18 +310,48 @@ function renderSources(sources, meta) {
         </div>`;
 }
 
-function renderErrorCard(message) {
+function renderErrorCard(message, task) {
     const feed = document.getElementById('feed');
     const card = document.createElement('div');
     card.className = 'card card-error';
     card.innerHTML = `
-        <div class="card-icon">!</div>
+        <div class="card-icon">${ICONS.alert}</div>
         <div class="card-content">
-            <h3>Research request failed</h3>
+            <h3>That didn't go through</h3>
             <p>${escapeHtml(message || 'Unable to process request. Please try again.')}</p>
+            ${task ? '<div class="action-buttons"><button class="btn btn-outline js-retry">Try again</button></div>' : ''}
         </div>`;
+    const retry = card.querySelector('.js-retry');
+    if (retry) retry.addEventListener('click', () => {
+        const prompt = card.previousElementSibling;
+        if (prompt && prompt.classList.contains('user-prompt')) prompt.remove();
+        card.remove();
+        setInput(task);
+        handleTask();
+    });
     feed.appendChild(card);
     feed.scrollTop = feed.scrollHeight;
+}
+
+// Consistent line icons instead of model-chosen emoji.
+const svg = body => `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`;
+const ICONS = {
+    globe: svg('<circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3c2.6 2.5 3.9 5.5 3.9 9s-1.3 6.5-3.9 9c-2.6-2.5-3.9-5.5-3.9-9s1.3-6.5 3.9-9z"/>'),
+    briefcase: svg('<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5.5A1.5 1.5 0 0 1 9.5 4h5A1.5 1.5 0 0 1 16 5.5V7M3 12.5h18"/>'),
+    chart: svg('<path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/>'),
+    file: svg('<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/>'),
+    bag: svg('<path d="M5 8h14l-1.2 11.1a1 1 0 0 1-1 .9H7.2a1 1 0 0 1-1-.9z"/><path d="M9 10V7a3 3 0 0 1 6 0v3"/>'),
+    search: svg('<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>'),
+    alert: svg('<circle cx="12" cy="12" r="9"/><path d="M12 7.5v5M12 16.2v.3"/>')
+};
+const GLOBE_ICON = ICONS.globe;
+function cardIcon(data) {
+    const text = ((data.title || '') + ' ' + (data.desc || '')).toLowerCase();
+    if (attachedPdfFile || /\b(pdf|document|report)\b/.test(text)) return ICONS.file;
+    if (/\b(jobs?|hiring|vacanc|career|salary|role)\b/.test(text)) return ICONS.briefcase;
+    if (/\b(price|buy|product|shop|deal|marketplace)\b/.test(text)) return ICONS.bag;
+    if (/\b(revenue|market|financ|stock|growth|trend|percent|%)/.test(text)) return ICONS.chart;
+    return ICONS.search;
 }
 
 function formatContentSource(source) {
@@ -403,13 +396,9 @@ document.addEventListener('DOMContentLoaded', () => {
         feed.parentElement.insertBefore(status, feed.nextSibling);
     }
 
-    // Restore theme preference
-    const saved = localStorage.getItem('echosphere-theme');
-    if (saved) {
-        document.documentElement.setAttribute('data-theme', saved);
-        if (saved === 'light') {
-            document.querySelector('.moon-icon').classList.add('display-none');
-            document.querySelector('.sun-icon').classList.remove('display-none');
-        }
-    }
+    // Sync the theme icon with the theme applied in <head>, and greet by time of day.
+    applyTheme(document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark');
+    const hour = new Date().getHours();
+    const greeting = document.getElementById('greeting');
+    if (greeting) greeting.textContent = hour < 5 ? 'Working late?' : hour < 12 ? 'Good morning.' : hour < 18 ? 'Good afternoon.' : 'Good evening.';
 });

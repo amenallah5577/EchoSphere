@@ -32,7 +32,11 @@ test('Atlas evaluation routes natural language and honors explicit choices', () 
         ['What is the latest version today?', 'research'],
         ['Summarize this report', 'pdf', true],
         ['What is the deadline?', 'pdf', false, { kind: 'pdf', sources: [{ url: '' }] }],
-        ['Which one is remote?', 'jobs', false, { kind: 'jobs', sources: [source(job)] }]
+        ['Which one is remote?', 'jobs', false, { kind: 'jobs', sources: [source(job)] }],
+        ['I have 3 boxes with 12 pens each. I give away 7 pens and buy 2 packs of 5. How many pens now?', 'chat'],
+        ['If I buy 4 shirts at 15 each and 2 hats at 8, how much do I spend in total?', 'chat'],
+        ['What is 17% of 2,340?', 'chat'],
+        ['Find 2 laptops to buy under $800 with 16 GB RAM', 'marketplace']
     ];
     for (const [text, expected, pdf, prior] of cases) assert.equal(intent(text, 'auto', pdf, prior), expected, text);
     assert.equal(intent('Find remote developer jobs', 'marketplace', false), 'marketplace');

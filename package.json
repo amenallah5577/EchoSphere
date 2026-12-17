@@ -5,7 +5,9 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "check": "node --check server.js"
+    "check": "node --check server.js",
+    "test": "node --test test/",
+    "eval": "node scripts/eval-atlas.js"
   },
   "keywords": [
     "ai-agent",

@@ -11,7 +11,7 @@ const columns = {
 };
 const kindName = { jobs: 'Jobs', marketplace: 'Marketplace', research: 'Web research', pdf: 'PDF analysis' };
 const state = { chat: null, history: [], historyError: '', mode: 'auto', filters: {}, file: null, run: null, submitting: false,
-    view: 0, draft: null, identity: null, requests: new AbortController(), clientId: null };
+    view: 0, draft: null, identity: null, requests: new AbortController(), clientId: null, pending: null, follow: true, seen: new Set(), lastSubmit: null };
 const mobile = matchMedia('(max-width: 800px)');
 
 function element(tag, text, className) {
@@ -25,6 +25,146 @@ function button(text, click, className = 'quiet') {
     result.type = 'button';
     result.addEventListener('click', click);
     return result;
+}
+function icon(name) {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('class', 'i');
+    svg.setAttribute('aria-hidden', 'true');
+    const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+    use.setAttribute('href', '#i-' + name);
+    svg.append(use);
+    return svg;
+}
+function iconButton(name, label, click, extra = '') {
+    const control = button(null, click, 'tool-btn' + (extra ? ' ' + extra : ''));
+    control.append(icon(name));
+    control.setAttribute('aria-label', label);
+    control.title = label;
+    return control;
+}
+function mark() {
+    const result = element('span', null, 'mark');
+    result.setAttribute('aria-hidden', 'true');
+    result.append(icon('logo'));
+    return result;
+}
+
+// A small, safe Markdown renderer: it builds DOM nodes and never parses HTML, so model output cannot inject markup.
+function safeHref(value) {
+    try {
+        const url = new URL(value);
+        return ['https:', 'http:'].includes(url.protocol) ? url.href : '';
+    } catch { return ''; }
+}
+const INLINE = /(`[^`\n]+`)|(\*\*[^*\n]+?\*\*|__[^_\n]+?__)|(\[([^\]\n]+)\]\(([^)\s]+)\))|(https?:\/\/[^\s<>()]+[^\s<>().,;:!?'"\]])|(\*(?!\s)[^*\n]+?\*|(?<![\p{L}\p{N}])_(?!\s)[^_\n]+?_(?![\p{L}\p{N}]))/gu;
+function inline(target, text) {
+    let last = 0;
+    for (const match of String(text).matchAll(INLINE)) {
+        if (match.index > last) target.append(document.createTextNode(text.slice(last, match.index)));
+        const [token] = match;
+        if (match[1]) target.append(element('code', token.slice(1, -1)));
+        else if (match[2]) inline(target.appendChild(element('strong')), token.slice(2, -2));
+        else if (match[3]) {
+            const href = safeHref(match[5]);
+            const node = element(href ? 'a' : 'span');
+            if (href) { node.href = href; node.target = '_blank'; node.rel = 'noopener noreferrer'; }
+            inline(node, match[4]);
+            target.append(node);
+        } else if (match[6]) {
+            const anchor = element('a', token);
+            anchor.href = safeHref(token) || '#';
+            anchor.target = '_blank';
+            anchor.rel = 'noopener noreferrer';
+            target.append(anchor);
+        } else inline(target.appendChild(element('em')), token.slice(1, -1));
+        last = match.index + token.length;
+    }
+    if (last < text.length) target.append(document.createTextNode(text.slice(last)));
+    return target;
+}
+function markdown(source) {
+    const root = element('div', null, 'md');
+    const lines = String(source || '').replace(/\r\n?/g, '\n').split('\n');
+    const cells = line => line.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map(cell => cell.trim());
+    const listLine = /^(\s*)([-*+]|\d+[.)])\s+(.*)$/;
+    let paragraph = null;
+    let lists = [];
+    for (let index = 0; index < lines.length; index++) {
+        const line = lines[index];
+        const fence = line.match(/^\s*(```|~~~)\s*([\w+#.-]*)/);
+        if (fence) {
+            paragraph = null; lists = [];
+            const body = [];
+            while (++index < lines.length && !lines[index].trim().startsWith(fence[1])) body.push(lines[index]);
+            const pre = element('pre');
+            if (fence[2]) pre.dataset.lang = fence[2];
+            pre.append(element('code', body.join('\n')));
+            root.append(pre);
+            continue;
+        }
+        if (!line.trim()) {
+            paragraph = null;
+            if (!listLine.test(lines[index + 1] || '')) lists = [];
+            continue;
+        }
+        const heading = line.match(/^\s*(#{1,6})\s+(.*?)\s*#*\s*$/);
+        if (heading) {
+            paragraph = null; lists = [];
+            root.append(inline(element(heading[1].length <= 3 ? 'h3' : 'h4'), heading[2]));
+            continue;
+        }
+        if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(line)) { paragraph = null; lists = []; root.append(element('hr')); continue; }
+        if (/^\s*\|.*\|\s*$/.test(line) && /^\s*\|?\s*:?-{2,}/.test(lines[index + 1] || '')) {
+            paragraph = null; lists = [];
+            const table = element('table');
+            const head = table.createTHead().insertRow();
+            for (const cell of cells(line)) head.append(inline(element('th'), cell));
+            const body = table.createTBody();
+            index++;
+            while (index + 1 < lines.length && /^\s*\|.*\|\s*$/.test(lines[index + 1])) {
+                const row = body.insertRow();
+                for (const cell of cells(lines[++index])) inline(row.insertCell(), cell);
+            }
+            root.append(table);
+            continue;
+        }
+        const quote = line.match(/^\s*>\s?(.*)$/);
+        if (quote) {
+            lists = [];
+            if (paragraph?.parentElement?.tagName === 'BLOCKQUOTE') { paragraph.append(element('br')); inline(paragraph, quote[1]); continue; }
+            const previous = root.lastElementChild;
+            const block = previous?.tagName === 'BLOCKQUOTE' ? previous : root.appendChild(element('blockquote'));
+            paragraph = block.appendChild(element('p'));
+            inline(paragraph, quote[1]);
+            continue;
+        }
+        const item = line.match(listLine);
+        if (item) {
+            paragraph = null;
+            const depth = Math.floor(item[1].replace(/\t/g, '    ').length / 2);
+            const ordered = /\d/.test(item[2]);
+            while (lists.length && lists[lists.length - 1].depth > depth) lists.pop();
+            let current = lists[lists.length - 1];
+            if (current && current.depth === depth && current.ordered !== ordered) { lists.pop(); current = lists[lists.length - 1]; }
+            if (!current || current.depth < depth) {
+                const list = element(ordered ? 'ol' : 'ul');
+                if (ordered && Number.parseInt(item[2], 10) > 1) list.start = Number.parseInt(item[2], 10);
+                (current ? current.list.lastElementChild || current.list : root).append(list);
+                current = { list, depth, ordered };
+                lists.push(current);
+            }
+            current.list.append(inline(element('li'), item[3]));
+            continue;
+        }
+        if (lists.length && /^\s{2,}\S/.test(line)) {
+            const last = lists[lists.length - 1].list.lastElementChild;
+            if (last) { last.append(document.createTextNode(' ')); inline(last, line.trim()); continue; }
+        }
+        lists = [];
+        if (paragraph && paragraph.parentElement === root) { paragraph.append(element('br')); inline(paragraph, line); }
+        else { paragraph = root.appendChild(element('p')); inline(paragraph, line); }
+    }
+    return root;
 }
 function externalLink(text, value) {
     try {
@@ -41,11 +181,23 @@ function dateLabel(value) {
     const date = new Date(value);
     return value && Number.isFinite(date.getTime()) ? date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : '';
 }
-function feedback(message = '') { $('feedback').textContent = message; }
-function explainError(error) {
+let feedbackTimer;
+function feedback(message = '', { tone = 'info', retry } = {}) {
+    const target = $('feedback');
+    clearTimeout(feedbackTimer);
+    target.replaceChildren();
+    target.className = 'feedback' + (tone === 'error' ? ' error' : '');
+    if (!message) return;
+    if (tone === 'error') target.append(icon('alert'));
+    target.append(element('span', message));
+    if (retry) target.append(button('Try again', () => { feedback(); retry(); }, 'retry'));
+    if (tone !== 'error') feedbackTimer = setTimeout(() => feedback(), 2600);
+}
+function explainError(error, retry) {
     if (error.name === 'AbortError') return;
     const delay = error.retryAfter;
-    feedback(error.message + (delay ? ' Retry in about ' + Math.max(1, Math.ceil(delay / 60)) + ' minute(s).' : ''));
+    const wait = delay ? (delay < 90 ? ' Try again in about ' + Math.max(1, Math.round(delay)) + ' seconds.' : ' Try again in about ' + Math.ceil(delay / 60) + ' minutes.') : '';
+    feedback((error.message || 'Something went wrong.') + wait, { tone: 'error', retry: delay ? undefined : retry });
 }
 async function api(path, options = {}) {
     const signal = state.requests.signal;
@@ -61,7 +213,22 @@ async function api(path, options = {}) {
     if (!response.ok) throw Object.assign(new Error(data.error || 'Atlas could not complete the request.'), data);
     return data;
 }
-function scrollBottom() { $('viewport').scrollTop = $('viewport').scrollHeight; }
+function distanceFromBottom() {
+    const viewport = $('viewport');
+    return viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight;
+}
+function scrollBottom(smooth = false) {
+    state.follow = true;
+    $('viewport').scrollTo({ top: $('viewport').scrollHeight, behavior: smooth ? 'smooth' : 'auto' });
+}
+// Keeps the newest text in view only while the reader is at the bottom; scrolling up hands control back to them.
+function followStream() { if (state.follow) $('viewport').scrollTop = $('viewport').scrollHeight; }
+function updateScrollState() {
+    const distance = distanceFromBottom();
+    if (distance < 6) state.follow = true;
+    document.querySelector('main').classList.toggle('scrolled', $('viewport').scrollTop > 4);
+    $('jump').hidden = !(distance > 160 && !$('transcript').hidden);
+}
 
 function renderHistory() {
     const query = $('history-search').value.toLowerCase().trim();
@@ -70,6 +237,7 @@ function renderHistory() {
     if (!matches.length) $('history').append(element('p', state.historyError || (query ? 'No matching chats.' : 'Your conversations will appear here.')));
     for (const chat of matches) {
         const control = button(chat.title, () => openChat(chat.id), 'history-item');
+        control.style.animationDelay = Math.min(matches.indexOf(chat), 12) * 18 + 'ms';
         control.title = chat.title;
         if (chat.id === state.chat?.id) control.setAttribute('aria-current', 'true');
         $('history').append(control);
@@ -107,7 +275,6 @@ function renderComposer() {
     $('message').readOnly = state.submitting;
     for (const control of document.querySelectorAll('#composer .shortcuts button, #depth')) control.disabled = state.submitting;
     $('send').hidden = Boolean(state.run);
-    $('send').disabled = busy;
     $('stop').hidden = !state.run;
     $('stop').disabled = false;
     const chips = $('draft-chips');
@@ -115,20 +282,32 @@ function renderComposer() {
     for (const control of document.querySelectorAll('[data-mode]')) control.setAttribute('aria-pressed', String(control.dataset.mode === state.mode));
     if (controls[state.mode]) {
         const summary = Object.values(state.filters).filter(Boolean).join(' · ');
-        chips.append(button(kindName[state.mode] + (summary ? ' · ' + summary : ' · Edit filters'), () => showFilters(state.mode)));
-        const remove = button('×', () => { state.mode = 'auto'; state.filters = {}; renderComposer(); });
+        const edit = button(kindName[state.mode] + (summary ? ' · ' + summary : ' · Add filters'), () => showFilters(state.mode));
+        edit.prepend(icon('sliders'));
+        chips.append(edit);
+        const remove = button(null, () => { state.mode = 'auto'; state.filters = {}; renderComposer(); });
+        remove.append(icon('x'));
         remove.setAttribute('aria-label', 'Clear research filters');
         chips.append(remove);
     }
     if (state.file) {
-        const remove = button('PDF · ' + state.file.name + ' ×', () => { state.file = null; $('file').value = ''; renderComposer(); });
+        const remove = button(state.file.name, () => { state.file = null; $('file').value = ''; renderComposer(); });
+        remove.prepend(icon('file'));
+        remove.append(icon('x'));
         remove.setAttribute('aria-label', 'Remove PDF ' + state.file.name);
         chips.append(remove);
     }
     chips.hidden = !chips.children.length;
+    $('send').disabled = busy || !($('message').value.trim() || state.file || controls[state.mode]);
+}
+function fitComposer() {
+    const box = $('message');
+    box.style.height = 'auto';
+    box.style.height = Math.min(box.scrollHeight, 200) + 'px';
 }
 function resetDraft() {
     $('message').value = '';
+    fitComposer();
     $('file').value = '';
     $('depth').value = 'quick';
     state.mode = 'auto';
@@ -180,7 +359,8 @@ function sourceEvidence(report, reference) {
         if (reference.quote) target.append(element('blockquote', reference.quote), element('p', 'Full passage'));
         target.append(element('blockquote', passage.text));
     }
-    const link = externalLink('Open original source ↗', source.url);
+    const link = externalLink('Open original source ', source.url);
+    link?.append(icon('external'));
     if (link) target.append(link);
     $('evidence-dialog').showModal();
 }
@@ -232,7 +412,7 @@ function renderReport(wrapper, message, last) {
     if (report.answer?.length) {
         const answer = element('p', null, 'answer');
         for (const sentence of report.answer) {
-            answer.append(document.createTextNode(sentence.text));
+            inline(answer, sentence.text);
             for (const reference of sentence.evidence) answer.append(cite(report, reference));
             answer.append(document.createTextNode(' '));
         }
@@ -288,7 +468,8 @@ function renderReport(wrapper, message, last) {
                 details.append(element('dt', field), value);
             }
             const footer = element('footer');
-            const link = externalLink(report.kind === 'jobs' ? 'View vacancy ↗' : 'View offer ↗', source?.url);
+            const link = externalLink(report.kind === 'jobs' ? 'View vacancy ' : 'View offer ', source?.url);
+            link?.append(icon('external'));
             if (link) footer.append(link);
             footer.append(element('span', 'Retrieved ' + dateLabel(source?.checkedAt) + (source?.snippetOnly ? ' · Snippet only' : '')));
             card.append(header, details, footer);
@@ -299,7 +480,7 @@ function renderReport(wrapper, message, last) {
     }
     if (report.sources.length) {
         const section = element('details', null, 'sources');
-        section.append(element('summary', 'Sources · ' + report.sources.length));
+        section.append(element('summary', report.sources.length + (report.sources.length === 1 ? ' source' : ' sources')));
         for (const [index, source] of report.sources.entries()) {
             section.append(button((index + 1) + '. ' + source.title, () => sourceEvidence(report, { source: index + 1 })));
         }
@@ -321,11 +502,12 @@ function renderReport(wrapper, message, last) {
         wrapper.append(chips);
     }
     const footer = element('div', null, 'answer-tools');
-    footer.append(button('Copy', () => copyAnswer(message)));
+    const copy = iconButton('copy', 'Copy', () => copyAnswer(message, copy));
+    footer.append(copy);
     if (idle) {
         const pdf = report.kind === 'pdf' && report.sources.some(source => !source.url);
-        if (['jobs', 'marketplace', 'research'].includes(report.kind)) footer.append(button('Refresh research', () => submit(message.id)));
-        else if (report.kind === 'chat' || pdf) footer.append(button('Regenerate', () => submit(message.id)));
+        if (['jobs', 'marketplace', 'research'].includes(report.kind)) footer.append(iconButton('refresh', 'Refresh research', () => submit(message.id), 'spin'));
+        else if (report.kind === 'chat' || pdf) footer.append(iconButton('refresh', 'Regenerate', () => submit(message.id), 'spin'));
     }
     wrapper.append(footer);
 }
@@ -338,10 +520,16 @@ function answerText(message) {
     return [body, ...(report?.findings || []).map(finding => '- ' + finding.text + ' [' + finding.source + ']'),
         sources.length ? '\nSources:\n' + sources.join('\n') : ''].filter(Boolean).join('\n');
 }
-async function copyAnswer(message) {
+function flashCopied(control) {
+    control.replaceChildren(icon('check'));
+    control.classList.add('done');
+    setTimeout(() => { control.replaceChildren(icon('copy')); control.classList.remove('done'); }, 1600);
+}
+async function copyAnswer(message, control) {
     try {
         await navigator.clipboard.writeText(answerText(message));
-        feedback('Copied to the clipboard.');
+        if (control) flashCopied(control);
+        else feedback('Copied to the clipboard.');
     } catch { feedback('Copying is not available in this browser.'); }
 }
 function ask(question) {
@@ -350,49 +538,74 @@ function ask(question) {
     $('message').value = question;
     submit();
 }
+function assistantHead(kind) {
+    const head = element('div', null, 'turn-head');
+    head.append(mark(), element('span', 'Atlas', 'turn-label'));
+    if (kindName[kind]) head.append(element('span', kindName[kind], 'kind'));
+    return head;
+}
 function messageNode(message, last, lastUser) {
     const user = message.role === 'user';
-    const article = element('article', null, 'turn ' + (user ? 'user' : 'assistant'));
-    article.append(element('span', user ? 'You' : 'Atlas' + (kindName[message.report?.kind] ? ' · ' + kindName[message.report.kind] : ''), 'turn-label'));
-    if (message.text && !(!user && message.report?.answer?.length)) article.append(element('p', message.text, 'message-text'));
-    if (message.attachment) article.append(element('p', 'PDF · ' + message.attachment, 'attachment'));
+    const article = element('article', null, 'turn ' + (user ? 'user' : 'assistant') + (last && !user ? ' latest' : ''));
+    // Only messages appearing for the first time animate in; re-renders keep the page still.
+    const key = user ? 'user:' + (message.id || message.clientId || message.text) : message.id;
+    if (key && !state.seen.has(key)) { state.seen.add(key); article.classList.add('enter'); }
+    if (user && message.id) state.seen.add('user:' + message.id);
+    if (user) article.append(element('span', 'You', 'turn-label'));
+    else article.append(assistantHead(message.report?.kind));
+    if (message.text && !(!user && message.report?.answer?.length)) article.append(user ? element('p', message.text, 'message-text') : markdown(message.text));
+    if (message.attachment) {
+        const file = element('p', null, 'attachment');
+        file.append(icon('file'), message.attachment);
+        article.append(file);
+    }
     if (message.filters && Object.keys(message.filters).length) article.append(element('p', Object.values(message.filters).join(' · '), 'attachment'));
     renderReport(article, message, last);
-    if (user && lastUser && message.text && !state.run && !state.submitting) {
+    if (user && lastUser && message.text && !state.run && !state.submitting && !state.pending) {
         const tools = element('div', null, 'answer-tools');
-        tools.append(button('Edit and resend', () => {
+        const copy = iconButton('copy', 'Copy', async () => {
+            try { await navigator.clipboard.writeText(message.text); flashCopied(copy); } catch { /* Clipboard unavailable. */ }
+        });
+        tools.append(iconButton('pencil', 'Edit and resend', () => {
             resetDraft();
             $('message').value = message.text;
             $('depth').value = message.depth === 'detailed' ? 'detailed' : 'quick';
+            fitComposer();
+            renderComposer();
             $('message').focus();
-        }));
+        }), copy);
         article.append(tools);
     }
     return article;
 }
+function thinkingNode(fresh) {
+    const node = element('div', null, 'thinking' + (fresh ? ' enter' : ''));
+    node.setAttribute('role', 'status');
+    node.append(mark(), element('span', 'Thinking'));
+    return node;
+}
 function render() {
     const messages = state.chat?.messages || [];
-    const visible = Boolean(messages.length || state.run);
+    const live = state.run || state.pending;
+    const visible = Boolean(messages.length || live);
     $('welcome').hidden = visible;
     $('transcript').hidden = !visible;
     $('chat-title').textContent = state.chat?.title || 'New chat';
     $('chat-actions').hidden = !state.chat;
     const lastUser = messages.findLast(item => item.role === 'user');
+    const wasThinking = Boolean($('transcript').querySelector('.thinking'));
     $('transcript').replaceChildren(...messages.map((message, index) => messageNode(message, index === messages.length - 1, message === lastUser)));
-    if (state.run) {
-        if (state.run.userMessage && !messages.some(item => item.id === state.run.userMessage.id)) $('transcript').append(messageNode(state.run.userMessage));
-        if (state.run.draft) {
-            const draft = element('article', null, 'turn assistant');
-            const text = element('p', state.run.draft, 'message-text streaming');
-            text.id = 'stream-text';
-            draft.append(element('span', 'Atlas', 'turn-label'), text);
+    if (live) {
+        const pendingUser = state.run?.userMessage || state.pending?.userMessage;
+        if (pendingUser && !messages.some(item => item.id && item.id === pendingUser.id)) $('transcript').append(messageNode(pendingUser));
+        const shown = state.run?.draft ? state.run.draft.slice(0, state.run.shown || 0) : '';
+        if (shown) {
+            const draft = element('article', null, 'turn assistant latest');
+            if (!state.seen.has(state.run.id)) { state.seen.add(state.run.id); draft.classList.add('enter'); }
+            draft.id = 'stream-turn';
+            draft.append(assistantHead(), markdown(shown));
             $('transcript').append(draft);
-        }
-        const stage = element('div', state.run.stage || 'Preparing the reply', 'progress');
-        stage.id = 'progress-stage';
-        stage.setAttribute('role', 'status');
-        stage.append(element('span', state.run.sources ? state.run.sources + ' sources' : null, 'source-count'), element('span', null, 'elapsed'));
-        $('transcript').append(stage);
+        } else $('transcript').append(thinkingNode(!wasThinking));
     }
     renderHistory();
     renderComposer();
@@ -400,6 +613,7 @@ function render() {
 function leaveView() {
     state.view++;
     state.run = null;
+    state.pending = null;
     state.submitting = false;
     state.draft = null;
     resetDraft();
@@ -421,12 +635,22 @@ async function openChat(id) {
         state.chat = chat;
         if (mobile.matches) library(false);
         if (chat.run) watch(chat.run, view);
-        else { render(); scrollBottom(); }
+        else { render(); scrollBottom(); updateScrollState(); }
     } catch (error) {
         if (view === state.view) { render(); explainError(error); }
     }
 }
+// Lets the smooth text reveal catch up before the saved message replaces the live draft.
+function drain(run) {
+    return new Promise(resolve => {
+        const started = Date.now();
+        const check = () => (!run.draft || run.shown >= run.draft.length || Date.now() - started > 1500) ? resolve() : requestAnimationFrame(check);
+        check();
+    });
+}
 async function finishRun(id, view, data) {
+    if (state.run?.id === id) await drain(state.run);
+    if (view !== state.view) return;
     const draft = state.draft;
     state.run = null;
     state.draft = null;
@@ -443,16 +667,27 @@ async function finishRun(id, view, data) {
         loadHistory();
     } else if (draft) restoreDraft(draft);
     render();
-    scrollBottom();
-    if (data.error) explainError({ message: data.error, retryAfter: data.retryAfter });
+    followStream();
+    updateScrollState();
+    if (data.error) explainError({ message: data.error, retryAfter: data.retryAfter }, data.state === 'cancelled' ? undefined : state.lastSubmit);
 }
-function nearBottom() {
-    const viewport = $('viewport');
-    return viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight < 120;
-}
-function showStage(stage) {
-    const progress = $('progress-stage');
-    if (stage && progress && progress.firstChild?.nodeValue !== stage) progress.firstChild.nodeValue = stage;
+// Reveals streamed text at a steady pace, so bursty network chunks read as one smooth stream.
+function paintDraft() {
+    const run = state.run;
+    if (!run || run.painting) return;
+    run.painting = true;
+    const step = () => {
+        if (state.run !== run) return;
+        const remaining = run.draft.length - run.shown;
+        if (remaining <= 0) { run.painting = false; return; }
+        run.shown += Math.max(2, Math.ceil(remaining / 10));
+        const body = document.querySelector('#stream-turn .md');
+        if (!body) render();
+        else body.replaceWith(markdown(run.draft.slice(0, run.shown)));
+        followStream();
+        requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
 }
 // Follows the run over server-sent events; returns the final status, or null when the stream is unavailable.
 async function streamRun(id, view) {
@@ -478,38 +713,35 @@ async function streamRun(id, view) {
             const raw = block.match(/^data: (.*)$/m)?.[1];
             if (!event || raw === undefined) continue;
             const data = JSON.parse(raw);
-            const follow = nearBottom();
             if (event === 'done') { reader.cancel().catch(() => {}); return data; }
             if (event === 'snapshot') {
                 state.run.started = data.started;
                 state.run.stage = data.stage;
                 state.run.draft = data.draft || '';
+                state.run.shown = state.run.draft.length;
                 if (!state.run.userMessage) state.run.userMessage = data.userMessage;
                 render();
+                followStream();
             } else if (event === 'stage') {
                 state.run.stage = data;
-                showStage(data);
             } else if (event === 'sources') {
                 state.run.sources = data.length;
-                const count = document.querySelector('#progress-stage .source-count');
-                if (count) count.textContent = data.length + ' sources';
             } else if (event === 'delta') {
-                const fresh = !state.run.draft;
                 state.run.draft += data;
-                if (fresh || !$('stream-text')) render();
-                else $('stream-text').textContent = state.run.draft;
+                paintDraft();
             } else if (event === 'reset') {
                 state.run.draft = '';
+                state.run.shown = 0;
                 render();
             }
-            if (follow) scrollBottom();
         }
     }
 }
 async function watch(id, view, userMessage) {
-    state.run = { id, userMessage, started: Date.now(), draft: '', sources: 0 };
+    state.run = { id, userMessage, started: Date.now(), draft: '', shown: 0, sources: 0 };
+    state.pending = null;
     render();
-    scrollBottom();
+    followStream();
     try {
         const data = await streamRun(id, view);
         if (data === 'left' || view !== state.view) return;
@@ -527,10 +759,9 @@ async function watch(id, view, userMessage) {
             if (!state.run.userMessage && data.userMessage) {
                 state.run.userMessage = data.userMessage;
                 render();
-                scrollBottom();
+                followStream();
             }
             state.run.stage = data.stage;
-            showStage(data.stage);
         } catch (error) {
             if (view !== state.view) return;
             if (++failures >= 3) {
@@ -538,7 +769,7 @@ async function watch(id, view, userMessage) {
                 if (state.draft) restoreDraft(state.draft);
                 state.draft = null;
                 render();
-                explainError(error);
+                explainError(error, state.lastSubmit);
                 return;
             }
         }
@@ -548,11 +779,22 @@ async function watch(id, view, userMessage) {
 function restoreDraft(draft, saved = false) {
     if (draft.refresh || $('message').value || state.file || state.mode !== 'auto') return;
     $('message').value = draft.text;
+    fitComposer();
     $('depth').value = draft.depth;
     state.mode = draft.mode;
     state.filters = draft.filters;
     state.file = draft.file;
     state.clientId = saved ? null : draft.clientId;
+}
+// Returns a failed message to the composer exactly as it was sent.
+function putBack(draft) {
+    $('message').value = draft.text;
+    $('depth').value = draft.depth;
+    state.mode = draft.mode;
+    state.filters = draft.filters;
+    state.file = draft.file;
+    fitComposer();
+    renderComposer();
 }
 async function submit(refresh = '') {
     if (state.run || state.submitting) return;
@@ -565,8 +807,19 @@ async function submit(refresh = '') {
     }
     const view = state.view;
     state.submitting = true;
+    state.lastSubmit = () => {
+        if (state.run || state.submitting) return;
+        if (!refresh) putBack(draft);
+        submit(refresh);
+    };
+    // Show the message and the thinking indicator at once; the network catches up behind them.
+    const userMessage = refresh ? null : { role: 'user', clientId: draft.clientId, text: draft.text || draft.filters.role || draft.filters.product || 'Summarize this PDF.',
+        filters: draft.filters, attachment: draft.file?.name };
+    state.pending = { userMessage };
+    if (!refresh) { $('message').value = ''; fitComposer(); }
     feedback();
-    renderComposer();
+    render();
+    scrollBottom();
     try {
         if (!state.chat) {
             const chat = await api('/conversations', { method: 'POST' });
@@ -582,18 +835,22 @@ async function submit(refresh = '') {
         state.submitting = false;
         if (!refresh) resetDraft();
         if (result.saved) {
+            state.pending = null;
             await openChat(state.chat.id);
             return;
         }
         state.draft = draft;
-        watch(result.run, view, refresh ? null : { role: 'user', text: draft.text || draft.filters.role || draft.filters.product || 'Summarize this PDF.',
-            filters: draft.filters, attachment: draft.file?.name });
+        watch(result.run, view, userMessage);
     } catch (error) {
         if (view !== state.view) return;
         state.submitting = false;
-        if (!refresh) state.clientId = draft.clientId;
-        renderComposer();
-        explainError(error);
+        state.pending = null;
+        if (!refresh) {
+            putBack(draft);
+            state.clientId = draft.clientId;
+        }
+        render();
+        explainError(error, error.clarification ? undefined : state.lastSubmit);
         if (error.clarification) showFilters(error.clarification.mode, error.message);
     }
 }
@@ -662,7 +919,8 @@ async function initAccounts() {
                 newChat();
                 loadHistory();
             }
-            $('identity').textContent = identity ? 'Private workspace' : 'Guest';
+            $('identity').textContent = identity ? 'Private workspace' : '';
+            $('identity').hidden = !identity;
             $('signin').hidden = Boolean(identity);
             if (identity && !$('account').hasChildNodes()) window.Clerk.mountUserButton($('account'));
             if (!identity && $('account').hasChildNodes()) window.Clerk.unmountUserButton($('account'));
@@ -676,7 +934,15 @@ $('composer').addEventListener('submit', event => { event.preventDefault(); subm
 $('message').addEventListener('keydown', event => {
     if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) { event.preventDefault(); submit(); }
 });
-$('message').addEventListener('input', () => { state.clientId = null; });
+$('message').addEventListener('input', () => { state.clientId = null; fitComposer(); renderComposer(); });
+$('viewport').addEventListener('scroll', updateScrollState, { passive: true });
+$('viewport').addEventListener('wheel', event => { if (event.deltaY < 0) state.follow = false; }, { passive: true });
+let touchY = 0;
+$('viewport').addEventListener('touchstart', event => { touchY = event.touches[0].clientY; }, { passive: true });
+$('viewport').addEventListener('touchmove', event => { if (event.touches[0].clientY > touchY + 4) state.follow = false; }, { passive: true });
+$('viewport').addEventListener('keydown', event => { if (['ArrowUp', 'PageUp', 'Home'].includes(event.key)) state.follow = false; });
+new ResizeObserver(() => { if (state.follow && (state.run || state.pending)) followStream(); updateScrollState(); }).observe($('transcript'));
+$('jump').addEventListener('click', () => scrollBottom(true));
 $('stop').addEventListener('click', async () => {
     if (!state.run) return;
     $('stop').disabled = true;
@@ -699,7 +965,7 @@ $('file').addEventListener('change', () => {
 for (const control of document.querySelectorAll('[data-mode]')) control.addEventListener('click', () => showFilters(control.dataset.mode));
 for (const control of document.querySelectorAll('[data-example]')) control.addEventListener('click', () => {
     if (controls[control.dataset.example]) showFilters(control.dataset.example);
-    else { $('message').value = 'Explain '; $('message').focus(); }
+    else { $('message').value = 'Explain '; fitComposer(); renderComposer(); $('message').focus(); }
 });
 $('filters-form').addEventListener('submit', event => {
     event.preventDefault();
@@ -729,10 +995,6 @@ document.addEventListener('keydown', event => {
     else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k' && !dialogOpen) { event.preventDefault(); newChat(); }
     else if (event.key === '/' && !typing && !dialogOpen) { event.preventDefault(); $('message').focus(); }
 });
-setInterval(() => {
-    const elapsed = document.querySelector('#progress-stage .elapsed');
-    if (elapsed && state.run?.started) elapsed.textContent = Math.floor((Date.now() - state.run.started) / 1000) + 's';
-}, 1000);
 mobile.addEventListener('change', () => {
     document.body.classList.remove('mobile-library-open');
     document.querySelector('main').inert = false;
@@ -770,11 +1032,20 @@ function setTheme(theme) {
     document.documentElement.dataset.theme = theme;
     $('theme').setAttribute('aria-label', 'Switch to ' + (theme === 'dark' ? 'light' : 'dark') + ' theme');
 }
-setTheme(localStorage.getItem('atlas-theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
+// Crossfades the page between themes; falls back to colour transitions where View Transitions are unavailable.
+function switchTheme(theme) {
+    const root = document.documentElement;
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return setTheme(theme);
+    if (document.startViewTransition) return document.startViewTransition(() => setTheme(theme));
+    root.classList.add('theme-fade');
+    setTheme(theme);
+    setTimeout(() => root.classList.remove('theme-fade'), 320);
+}
+setTheme(document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light');
 $('theme').addEventListener('click', () => {
     const theme = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
-    setTheme(theme);
-    localStorage.setItem('atlas-theme', theme);
+    switchTheme(theme);
+    try { localStorage.setItem('echosphere-theme', theme); } catch { /* Storage unavailable. */ }
 });
 render();
 loadHistory();
